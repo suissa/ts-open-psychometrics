@@ -119,7 +119,7 @@ get_stats("https://openpsychometrics.org/tests/characters/stats/DH/6/")
 
 
 #Create for loop to collect characeters for all shows ----
-df_characters<-data.frame()
+list_characters <- vector("list", length(df_universe$id))
 total_universes <- length(df_universe$id)
 message(paste("Scraping characters from", total_universes, "universes..."))
 pb <- txtProgressBar(min = 0, max = total_universes, style = 3)
@@ -127,14 +127,15 @@ pb <- txtProgressBar(min = 0, max = total_universes, style = 3)
 for(i in seq_along(df_universe$id)){
   id <- df_universe$id[i]
   temp_data_char <- get_characters(id)
-  df_characters<-rbind(df_characters,temp_data_char)
+  list_characters[[i]] <- temp_data_char
   setTxtProgressBar(pb, i)
 }
 close(pb)
+df_characters <- bind_rows(list_characters)
 
 
 #Create for loop to collect stats for all characters
-df_stats<-data.frame()
+list_stats <- vector("list", length(df_characters$link))
 total_chars <- length(df_characters$link)
 message(paste("Scraping stats for", total_chars, "characters..."))
 pb <- txtProgressBar(min = 0, max = total_chars, style = 3)
@@ -142,27 +143,29 @@ pb <- txtProgressBar(min = 0, max = total_chars, style = 3)
 for(i in seq_along(df_characters$link)){
   url <- df_characters$link[i]
   temp_data_stats<-get_stats(url)
-  temp_data_stats$char_id<-df_characters$id[df_characters$link==url]
-  df_stats <-rbind(df_stats,temp_data_stats)
+  temp_data_stats$char_id<-df_characters$id[i]
+  list_stats[[i]] <- temp_data_stats
   setTxtProgressBar(pb, i)
 }
 close(pb)
+df_stats <- bind_rows(list_stats)
 
 
 
 #Create for loop to collect myers-briggs match scores
-df_myers_briggs<-data.frame()
+list_myers_briggs <- vector("list", length(df_characters$link))
 message(paste("Scraping Myers-Briggs scores for", total_chars, "characters..."))
 pb <- txtProgressBar(min = 0, max = total_chars, style = 3)
 
 for(i in seq_along(df_characters$link)){
   url <- df_characters$link[i]
   temp_data_mb<-get_mb(url)
-  temp_data_mb$char_id<-df_characters$id[df_characters$link==url]
-  df_myers_briggs <-rbind(df_myers_briggs,temp_data_mb)
+  temp_data_mb$char_id<-df_characters$id[i]
+  list_myers_briggs[[i]] <- temp_data_mb
   setTxtProgressBar(pb, i)
 }
 close(pb)
+df_myers_briggs <- bind_rows(list_myers_briggs)
 
 
 #clean up characters
@@ -177,10 +180,9 @@ cleaned_stats<-df_stats%>%
   rename(uni_name=name, char_name=character)%>%
   mutate(personality=item)%>%
   separate(item, into=c("item1","item2"), sep=" \\(not ")%>%
-  mutate(item2=str_replace(item2,"\\)",""))%>%
-  rowwise()%>%
-  mutate(question = paste(sort(c(item1,item2)), collapse="/"),
-         personality = str_replace(personality, "\\s*\\([^\\)]+\\)",""),)%>%
+  mutate(item2=str_replace(item2,"\\)",""),
+         question = paste(pmin(item1, item2), pmax(item1, item2), sep="/"),
+         personality = str_replace(personality, "\\s*\\([^\\)]+\\)",""))%>%
   select(char_id, char_name, uni_id, uni_name, question, personality, avg_rating, rank, rating_sd, number_ratings)
  # select(char_id, char_name, uni_id, uni_name, item, avg_rating, rank, rating_sd, number_ratings) 
 
